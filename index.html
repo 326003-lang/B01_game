@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>妖精の落とし物</title>
+  <style>
+    /* 全体のレイアウトと色使い（やさしい森と夜空のイメージ） */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 12px;
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      background-color: #1e2436;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+    }
+
+    /* ゲーム全体の枠 */
+    .game-wrapper {
+      width: 100%;
+      max-width: 440px;
+      background-color: #283046;
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+      border: 2px solid #3f4b6e;
+    }
+
+    /* タイトルとルール説明 */
+    header {
+      text-align: center;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0 0 6px 0;
+      font-size: 1.4rem;
+      color: #fde047;
+      letter-spacing: 0.05em;
+    }
+
+    .rule-text {
+      margin: 0;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      line-height: 1.4;
+    }
+
+    /* 得点と残り時間の表示バー */
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      background-color: #1a2030;
+      padding: 10px 16px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      font-weight: bold;
+      font-size: 1.05rem;
+      border: 1px solid #3b4668;
+    }
+
+    .status-item span {
+      color: #38bdf8;
+      font-size: 1.2rem;
+    }
+
+    .status-item.time span {
+      color: #fb7185;
+    }
+
+    /* ゲーム画面（キャンバス）を囲む枠 */
+    .canvas-container {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: linear-gradient(180deg, #161b2e 0%, #263354 100%);
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #475569;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* スタート・終了時に画面の上に重なるパネル */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background-color: rgba(20, 25, 40, 0.88);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      z-index: 10;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .overlay h2 {
+      margin: 0 0 10px 0;
+      font-size: 1.5rem;
+      color: #fde047;
+    }
+
+    .overlay p {
+      margin: 0 0 20px 0;
+      font-size: 0.95rem;
+      line-height: 1.6;
+      color: #e2e8f0;
+    }
+
+    /* 結果表示の強調スタイル（色だけでなく文字と枠線でも区別） */
+    .result-badge {
+      display: inline-block;
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-weight: bold;
+      font-size: 1.1rem;
+      margin-bottom: 12px;
+      border: 2px solid currentColor;
+    }
+
+    .result-success {
+      color: #4ade80;
+      background-color: rgba(74, 222, 128, 0.15);
+    }
+
+    .result-fail {
+      color: #f87171;
+      background-color: rgba(248, 113, 113, 0.15);
+    }
+
+    /* ボタン共通デザイン */
+    .btn {
+      background: linear-gradient(180deg, #facc15 0%, #eab308 100%);
+      color: #1e293b;
+      border: none;
+      border-radius: 999px;
+      padding: 12px 28px;
+      font-size: 1.05rem;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #a16207;
+      transition: transform 0.1s;
+    }
+
+    .btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #a16207;
+    }
+
+    /* スマホ・マウス用の左右操作ボタン */
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .control-btn {
+      background-color: #334155;
+      color: #f8fafc;
+      border: 2px solid #64748b;
+      border-radius: 12px;
+      padding: 16px 0;
+      font-size: 1.2rem;
+      font-weight: bold;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .control-btn:active,
+    .control-btn.pressed {
+      background-color: #475569;
+      border-color: #fde047;
+      color: #fde047;
+    }
+
+    .hint-text {
+      text-align: center;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      margin-top: 10px;
+      margin-bottom: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="game-wrapper">
+    <!-- タイトルと短いルール説明 -->
+    <header>
+      <h1>妖精の落とし物</h1>
+      <p class="rule-text">30秒以内に、落ちてくる飴を5個キャッチしよう！</p>
+    </header>
+
+    <!-- 得点と残り時間の表示 -->
+    <div class="status-bar">
+      <div class="status-item">キャッチ数: <span id="scoreDisplay">0</span> / 5個</div>
+      <div class="status-item time">残り時間: <span id="timeDisplay">30.0</span>秒</div>
+    </div>
+
+    <!-- ゲーム画面 -->
+    <div class="canvas-container" id="canvasContainer">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- スタート・終了時の案内画面 -->
+      <div class="overlay" id="overlay">
+        <div id="resultBadge" class="result-badge" style="display: none;"></div>
+        <h2 id="overlayTitle">遊び方</h2>
+        <p id="overlayDesc">
+          妖精が落とした飴（あめ）をカゴで受け止めよう。<br>
+          <strong>【操作】</strong>パソコンの「←」「→」キー、<br>
+          または下の「◀ ひだり」「みぎ ▶」ボタン
+        </p>
+        <button class="btn" id="startBtn">スタート</button>
+      </div>
+    </div>
+
+    <!-- スマホやマウスでも遊べる操作ボタン -->
+    <div class="controls">
+      <button class="control-btn" id="leftBtn" type="button">◀ ひだり</button>
+      <button class="control-btn" id="rightBtn" type="button">みぎ ▶</button>
+    </div>
+    <p class="hint-text">キーボードの左右矢印キー（← →）でも動かせます</p>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. 画面の要素と基本設定
+    // ==========================================
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const container = document.getElementById("canvasContainer");
+
+    const scoreDisplay = document.getElementById("scoreDisplay");
+    const timeDisplay = document.getElementById("timeDisplay");
+    const overlay = document.getElementById("overlay");
+    const overlayTitle = document.getElementById("overlayTitle");
+    const overlayDesc = document.getElementById("overlayDesc");
+    const resultBadge = document.getElementById("resultBadge");
+    const startBtn = document.getElementById("startBtn");
+    const leftBtn = document.getElementById("leftBtn");
+    const rightBtn = document.getElementById("rightBtn");
+
+    // ゲームのルール定数（設計メモの数字を正確に反映）
+    const TARGET_SCORE = 5;    // 成功に必要な飴の数（5個）
+    const TIME_LIMIT = 30.0;   // 制限時間（30秒）
+
+    // ==========================================
+    // 2. ゲームの状態を管理する変数
+    // ==========================================
+    let isPlaying = false;
+    let score = 0;
+    let remainingTime = TIME_LIMIT;
+    let lastTimestamp = 0;
+    let spawnTimer = 0;
+    let animationFrameId = null;
+
+    // プレイヤー（受け止めるカゴ）の状態
+    const player = {
+      width: 64,
+      height: 28,
+      x: 0,
+      y: 0,
+      speed: 280 // 1秒間に動くピクセル数
+    };
+
+    // 降ってくる飴のリスト
+    let candies = [];
+
+    // 入力状態（キーボードと画面ボタンの両方に対応）
+    const input = {
+      left: false,
+      right: false
+    };
+
+    // ==========================================
+    // 3. キャンバスサイズの調整（スマホ・PC対応）
+    // ==========================================
+    function resizeCanvas() {
+      const rect = container.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = rect.height;
+
+      // プレイヤーを画面の下側に配置
+      player.y = canvas.height - player.height - 14;
+      if (!isPlaying) {
+        player.x = (canvas.width - player.width) / 2;
+      } else {
+        // 画面幅が変わったときに外へはみ出さないように調整
+        player.x = Math.max(0, Math.min(canvas.width - player.width, player.x));
+      }
+      draw();
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+
+    // ==========================================
+    // 4. ゲームの開始・リセット・終了処理
+    // ==========================================
+    function startGame() {
+      // すべての状態（得点・時間・位置・飴）を初期状態にリセット
+      score = 0;
+      remainingTime = TIME_LIMIT;
+      candies = [];
+      spawnTimer = 0.4; // 開始後すぐに最初の飴が落ちるようにする
+      input.left = false;
+      input.right = false;
+
+      player.x = (canvas.width - player.width) / 2;
+      player.y = canvas.height - player.height - 14;
+
+      updateStatusDisplay();
+      overlay.classList.add("hidden");
+      isPlaying = true;
+      lastTimestamp = performance.now();
+
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+      }
+      animationFrameId = requestAnimationFrame(gameLoop);
+    }
+
+    function endGame(isSuccess) {
+      isPlaying = false;
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+      }
+
+      // 結果表示の準備（文字・記号・色の組み合わせで分かりやすく伝える）
+      resultBadge.style.display = "inline-block";
+      if (isSuccess) {
+        resultBadge.textContent = "★ 成功（クリア） ★";
+        resultBadge.className = "result-badge result-success";
+        overlayTitle.textContent = "おめでとう！";
+        overlayDesc.innerHTML =
+          `制限時間内に <strong>${score}個</strong> の飴をキャッチしました！<br>` +
+          `残り時間：${remainingTime.toFixed(1)}秒`;
+      } else {
+        resultBadge.textContent = "× 失敗（タイムアップ） ×";
+        resultBadge.className = "result-badge result-fail";
+        overlayTitle.textContent = "おしい！あと少し";
+        overlayDesc.innerHTML =
+          `30秒でキャッチできた飴は <strong>${score}個 / 5個</strong> でした。<br>` +
+          `もう一度挑戦してみよう！`;
+      }
+
+      startBtn.textContent = "もう一度遊ぶ";
+      overlay.classList.remove("hidden");
+    }
+
+    function updateStatusDisplay() {
+      scoreDisplay.textContent = score;
+      timeDisplay.textContent = Math.max(0, remainingTime).toFixed(1);
+    }
+
+    // ==========================================
+    // 5. 飴の生成と動きの計算
+    // ==========================================
+    function spawnCandy() {
+      const radius = 14;
+      const margin = 24;
+      const x = margin + Math.random() * (canvas.width - margin * 2);
+      // 飴の見た目を少し変えるための種類（形や模様も変えて色だけに頼らない）
+      const types = ["star", "round", "diamond"];
+      const type = types[Math.floor(Math.random() * types.length)];
+
+      candies.push({
+        x: x,
+        y: -radius,
+        radius: radius,
+        speed: 130 + Math.random() * 50, // 誰でも追いかけやすいゆっくりめの速度
+        type: type
+      });
+    }
+
+    function update(dt) {
+      // 残り時間を減らす
+      remainingTime -= dt;
+      if (remainingTime <= 0) {
+        remainingTime = 0;
+        updateStatusDisplay();
+        endGame(false);
+        return;
+      }
+
+      // プレイヤーの左右移動
+      if (input.left) {
+        player.x -= player.speed * dt;
+      }
+      if (input.right) {
+        player.x += player.speed * dt;
+      }
+      // 画面の端で止める
+      player.x = Math.max(0, Math.min(canvas.width - player.width, player.x));
+
+      // 一定間隔で新しい飴を降らせる
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnCandy();
+        spawnTimer = 1.4; // 1.4秒ごとに1個降ってくる
+      }
+
+      // 飴の落下とキャッチ判定
+      for (let i = candies.length - 1; i >= 0; i--) {
+        const c = candies[i];
+        c.y += c.speed * dt;
+
+        // カゴと飴が重なったかチェック（当たり判定）
+        const hitX = c.x + c.radius > player.x && c.x - c.radius < player.x + player.width;
+        const hitY = c.y + c.radius > player.y && c.y - c.radius < player.y + player.height;
+
+        if (hitX && hitY) {
+          score += 1;
+          candies.splice(i, 1);
+          updateStatusDisplay();
+
+          // 5個キャッチしたらその場で成功！
+          if (score >= TARGET_SCORE) {
+            endGame(true);
+            return;
+          }
+          continue;
+        }
+
+        // 画面の一番下まで落ちたら消す
+        if (c.y - c.radius > canvas.height) {
+          candies.splice(i, 1);
+        }
+      }
+
+      updateStatusDisplay();
+    }
+
+    // ==========================================
+    // 6. 図形と文字で画面を描画する
+    // ==========================================
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 背景の小さな星（装飾）
+      ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+      const stars = [
+        [0.15, 0.2], [0.8, 0.15], [0.45, 0.3], [0.25, 0.6], [0.75, 0.5]
+      ];
+      for (const [sx, sy] of stars) {
+        ctx.beginPath();
+        ctx.arc(canvas.width * sx, canvas.height * sy, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 上空にいる「妖精」のシルエット（光る玉と羽の図形）
+      const fairyX = canvas.width / 2;
+      const fairyY = 24;
+      ctx.fillStyle = "rgba(253, 224, 71, 0.25)";
+      ctx.beginPath();
+      ctx.ellipse(fairyX - 12, fairyY, 10, 6, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(fairyX + 12, fairyY, 10, 6, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.arc(fairyX, fairyY, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 降ってくる飴（キャンディ）の描画
+      for (const c of candies) {
+        drawCandy(c);
+      }
+
+      // プレイヤー（受け止めるカゴ）の描画
+      drawBasket();
+    }
+
+    function drawCandy(c) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+
+      // 飴の包み紙（左右のヒラヒラ）
+      ctx.fillStyle = "#f472b6";
+      ctx.beginPath();
+      ctx.moveTo(-c.radius, 0);
+      ctx.lineTo(-c.radius - 7, -6);
+      ctx.lineTo(-c.radius - 7, 6);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(c.radius, 0);
+      ctx.lineTo(c.radius + 7, -6);
+      ctx.lineTo(c.radius + 7, 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // 飴の本体
+      ctx.fillStyle = "#fb7185";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, c.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 飴の中心に「飴」または記号を描画（色だけでなく文字・形で識別できるようにする）
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("飴", 0, 1);
+
+      ctx.restore();
+    }
+drawBasket() {
+      ctx.save();
+      // カゴ本体（台形風の角丸）
+      ctx.fillStyle = "#f59e0b";
+      ctx.strokeStyle = "#fef3c7";
+      ctx.lineWidth = 2;
+
+      ctx.beginPath();
+      ctx.roundRect(player.x, player.y, player.width, player.height, [4, 4, 12, 12]);
+      ctx.fill();
+      ctx.stroke();
+
+      // カゴの網目模様とラベル
+      ctx.fillStyle = "#451a03";
+      ctx.font = "bold 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("カゴ", player.x + player.width / 2, player.y + player.height / 2 + 1);
+      ctx.restore();
+    }
+
+    // ==========================================
+    // 7. メインループ
+    // ==========================================
+    function gameLoop(timestamp) {
+      if (!isPlaying) return;
+
+      // 前フレームからの経過時間（秒）を計算（端末の性能差で速度が変わらないようにする）
+      const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+
+      update(dt);
+      if (isPlaying) {
+        draw();
+        animationFrameId = requestAnimationFrame(gameLoop);
+      }
+    }
+
+    // ==========================================
+    // 8. 操作イベント（キーボード・タッチ・マウス）
+    // ==========================================
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") {
+        input.left = true;
+        leftBtn.classList.add("pressed");
+      } else if (e.key === "ArrowRight") {
+        input.right = true;
+        rightBtn.classList.add("pressed");
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.key === "ArrowLeft") {
+        input.left = false;
+        leftBtn.classList.remove("pressed");
+      } else if (e.key === "ArrowRight") {
+        input.right = false;
+        rightBtn.classList.remove("pressed");
+      }
+    });
+
+    // 画面ボタンの押しっぱなし操作（スマホのタッチとPCのマウス両方に対応）
+    function bindControlButton(btn, direction) {
+      const press = (e) => {
+        e.preventDefault();
+        input[direction] = true;
+        btn.classList.add("pressed");
+      };
+      const release = (e) => {
+        e.preventDefault();
+        input[direction] = false;
+        btn.classList.remove("pressed");
+      };
+
+      btn.addEventListener("touchstart", press, { passive: false });
+      btn.addEventListener("touchend", release);
+      btn.addEventListener("touchcancel", release);
+      btn.addEventListener("mousedown", press);
+      btn.addEventListener("mouseup", release);
+      btn.addEventListener("mouseleave", release);
+    }
+
+    bindControlButton(leftBtn, "left");
+    bindControlButton(rightBtn, "right");
+
+    startBtn.addEventListener("click", startGame);
+
+    // 初期表示のセットアップ
+    window.onload = function () {
+      resizeCanvas();
+    };
+  </script>
+</body>
